@@ -119,7 +119,7 @@ def handle_run_submission():
             print(f"Video upload handling note: {e}")
 
     # Correct model selection and proper indentation
-    model = genai.GenerativeModel('gemini-2.5-flash')
+    model = genai.GenerativeModel('gemini-2.0-flash')
 
     if video_file_obj and video_file_obj.state.name == "ACTIVE":
         response = model.generate_content([full_prompt, video_file_obj])
