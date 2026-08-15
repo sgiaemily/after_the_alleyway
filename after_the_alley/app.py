@@ -1,3 +1,5 @@
+import os
+import json
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 from googleapiclient.discovery import build
@@ -11,13 +13,20 @@ SCOPE = [
     "https://www.googleapis.com/auth/drive"
 ]
 
-# Parent Folder: AFTER THE ALLEY - TAYLOR CARVER
 PARENT_FOLDER_ID = "1yQsxs6pSNacNNnSxE2hVJV_0G2e1DCq8"
 SPREADSHEET_NAME = "After The Alley Database"
 
 def get_creds():
-    return ServiceAccountCredentials.from_json_keyfile_name('credentials.json', SCOPE)
-
+    # Look for credentials stored in Render's environment variable
+    creds_json = os.environ.get("GOOGLE_CREDENTIALS_JSON")
+    
+    if creds_json:
+        creds_dict = json.loads(creds_json)
+        return ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, SCOPE)
+    else:
+        # Fallback to local file when running on your computer
+        return ServiceAccountCredentials.from_json_keyfile_name('credentials.json', SCOPE)
+    
 def get_sheet_client():
     return gspread.authorize(get_creds())
 
