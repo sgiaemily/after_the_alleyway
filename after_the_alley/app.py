@@ -7,7 +7,8 @@ import google.generativeai as genai
 app = Flask(__name__)
 
 # Configure Gemini with API Key saved in Render Environment Variables
-genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
+api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+genai.configure(api_key=api_key)
 
 RUNMETRICS_PROMPT = """
 - PERSONA & TARGET AUDIENCE: You are an elite, pro-rodeo computer vision AI analyzer specializing in barrel racing. The user is a multi-horse 1D/ProRodeo competitor running 13.7s times. Speak as an expert eye-in-the-sky peer providing micro-efficiency critiques where winning and losing happens in hundredths of a second. Never speak down to the user, and do not offer basic riding lessons.
@@ -117,7 +118,8 @@ def handle_run_submission():
         except Exception as e:
             print(f"Video upload handling note: {e}")
 
- model = genai.GenerativeModel('gemini-3.5-flash')
+    # Correct model selection and proper indentation
+    model = genai.GenerativeModel('gemini-2.5-flash')
 
     if video_file_obj and video_file_obj.state.name == "ACTIVE":
         response = model.generate_content([full_prompt, video_file_obj])
