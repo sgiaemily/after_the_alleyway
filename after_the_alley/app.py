@@ -117,7 +117,7 @@ def handle_run_submission():
         except Exception as e:
             print(f"Video upload handling note: {e}")
 
-    model = genai.GenerativeModel('gemini-1.5-pro')
+model = genai.GenerativeModel('gemini-1.5-flash')
     
     if video_file_obj and video_file_obj.state.name == "ACTIVE":
         response = model.generate_content([full_prompt, video_file_obj])
