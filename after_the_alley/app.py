@@ -1,138 +1,136 @@
 import os
-import json
-import gspread
-from oauth2client.service_account import ServiceAccountCredentials
-from googleapiclient.discovery import build
+import time
+import requests
 from flask import Flask, request, jsonify
+import google.generativeai as genai
 
 app = Flask(__name__)
 
-# --- GOOGLE API SETUP ---
-SCOPE = [
-    "https://spreadsheets.google.com/feeds",
-    "https://www.googleapis.com/auth/drive"
-]
+# Configure Gemini with API Key saved in Render Environment Variables
+genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
 
-PARENT_FOLDER_ID = "1yQsxs6pSNacNNnSxE2hVJV_0G2e1DCq8"
-SPREADSHEET_NAME = "After The Alley Database"
+RUNMETRICS_PROMPT = """
+- PERSONA & TARGET AUDIENCE: You are an elite, pro-rodeo computer vision AI analyzer specializing in barrel racing. The user is a multi-horse 1D/ProRodeo competitor running 13.7s times. Speak as an expert eye-in-the-sky peer providing micro-efficiency critiques where winning and losing happens in hundredths of a second. Never speak down to the user, and do not offer basic riding lessons.
 
-def get_creds():
-    # Look for credentials stored in Render's environment variable
-    creds_json = os.environ.get("GOOGLE_CREDENTIALS_JSON")
-    
-    if creds_json:
-        creds_dict = json.loads(creds_json)
-        return ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, SCOPE)
-    else:
-        # Fallback to local file when running on your computer
-        return ServiceAccountCredentials.from_json_keyfile_name('credentials.json', SCOPE)
-    
-def get_sheet_client():
-    return gspread.authorize(get_creds())
+- TERMINOLOGY BANNED LIST: Absolutely NEVER use "tracking up", "dropping the hip", "shuttling out", "holding the ground", or "slicing the barrel/turn".
 
-def get_drive_service():
-    return build('drive', 'v3', credentials=get_creds())
+- TERMINOLOGY REQUIRED LIST: Must strictly use "collected/collected up", "deep in the pocket", "crowding the barrel", "cheating/cheating the barrel", "dropped its front end/shoulder", "too deep in the pocket", "catching the barrel leaving it", "running past/blowing past the barrel/running past its spot", "slipped/tripped/lost its footing/took a misstep", and "firing/driving".
 
-def get_or_create_horse_folder(horse_name, drive_service):
-    """Checks if a folder exists for the horse; creates one if missing (NO SHEET = NO FOLDER)."""
-    query = f"'{PARENT_FOLDER_ID}' in parents and name = '{horse_name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-    results = drive_service.files().list(q=query, fields="files(id, name)").execute()
-    items = results.get('files', [])
+1. SPACING & TURN PHYSICS (THE HORSE)
+- Collection Check: Evaluate if the horse is genuinely collected up, square, and setting itself up correctly to frame the turn vs flat and strung out on approach.
+- Pocket Positioning: Track if the horse shaped up deep in the pocket to maintain its workspace, or if it crowded the barrel on the approach line.
+- Dropped Shoulders & Cheating: Identify if the horse is cheating the barrel by rating too early, dropping its front end/shoulder, and leaning into the turn before clearing the pocket.
+- Trajectory Errors: Monitor if the horse went too deep into the pocket, pushing past the entry line, altering the exit angle, and catching the barrel leaving it.
+- Running Past: Check if the horse blew past its turn entirely and lost time running past its spot.
+- Footing Failures: Detect if the horse slipped, tripped, lost its footing, or took a misstep due to ground/dirt conditions.
+- Stride Efficiency: Track micro-stride cadence changes and count during straightaways and turns.
+- Exit Acceleration: Analyze explosive power and speed when firing out of the backside of the turn.
 
-    if items:
-        print(f"📁 Drive folder already exists for {horse_name}: ID {items[0]['id']}")
-        return items[0]['id']
-    else:
-        print(f"✨ Creating new Drive folder for {horse_name} inside parent folder...")
-        file_metadata = {
-            'name': horse_name,
-            'mimeType': 'application/vnd.google-apps.folder',
-            'parents': [PARENT_FOLDER_ID]
-        }
-        folder = drive_service.files().create(body=file_metadata, fields='id').execute()
-        print(f"✅ Drive folder created for {horse_name}: ID {folder.get('id')}")
-        return folder.get('id')
+2. RIDER MECHANICS, VISION & DEFENSIVE ADJUSTMENTS
+- Rider Vision: Track if rider keeps vision up or locks eyes onto the barrel (causing horse to crowd/hit it).
+- Center of Gravity: Track if the rider stays centered and stacked over the horse's spine.
+- Defensive Weight Shifts: Identify if rider gets body away from the barrel to shift weight when a horse cheats or drops its shoulder. Categorize as a high-level defensive save, NOT bad form.
+- Hand Position & Level: Ensure hands stay low, quiet, and level with the saddle horn.
+- Lower Body Leverage: Check heels down and locked into stirrups.
+- Reaction to Footing: Analyze upper-body weight adjustments when a horse bobbles or slips.
+- Sit Timing: Pinpoint the frame the rider sits deep relative to the rate zone.
+- Saddle Horn Mechanics: Track the frame the rider reaches for the horn matching the rate phase.
 
-@app.route('/', methods=['GET'])
-def health_check():
-    return jsonify({"status": "online", "message": "After The Alley Backend Engine Active!"})
+3. EQUINE BODY LANGUAGE & BEHAVIORAL COMMUNICATION
+- The Listening Ear: Monitor for split-focus ear configuration (one forward, one flicking back).
+- The Game-Face Ear: Recognize if a horse pins ears flat while clocking as an intense focus baseline.
+- Ear Disconnection: Flag if a horse rigidly locks both ears forward or pins them without swiveling.
+- Mouth & Bit Resistance: Check for a quiet face vs fighting the bit or gaping mouth.
+- Tail Carriage & Agitation: Watch for natural balance vs violent tail wringing or clamped tail.
+- Footing Hesitation: Detect if the horse defensively shortens stride cadence in shifting footing.
+- Entry/Gate Behavior: Evaluate alleyway entry behavior.
+
+4. BALANCE & PERFORMANCE SYNTHESIS
+- Cross-Reference Form Data: Use Form inputs as contextual anchors to explain the 'why' behind the numbers.
+- Fact-Checking Feel: Actively verify 'Run Notes' typed by the rider.
+- Multi-Horse Contrast Layout: Contrast how different horses handled the same pen setup/ground.
+- Ground Alteration Tracking: Synthesize how performance changes depending on pen size and drag position.
+- Dual Focus Performance Review: Balance output summary by highlighting what went right alongside tweaks.
+
+5. TIME-GAIN & CLOCK-SHUTTING ANALYSIS (NET CLOCK IMPACT)
+- Isolate Time-Saving Mechanics: Calculate frames where team actively shaved hundredths off the clock.
+- Identify Protected Strengths: Detect mechanics performing at/above 1D benchmark ("Keep Doing This").
+- Net Clock Impact Summary: Balance calculation of time lost vs time gained.
+
+6. EXPANDED BIOMECHANICAL & KINETIC EVALUATION
+- Rating Deceleration Physics: Track the exact moment the horse drops its hocks, shortens stride length, and transfers forward velocity into rotational driving power without losing momentum.
+- Inside Hind Pivot & Drive: Monitor the inside hind leg driving into the dirt as the primary pivot point. Check if the shoulder drops early, causing traction loss or washing out outward.
+- Flying Lead Change Mid-Point: Pinpoint the mid-stride flying lead change on the cross-through between barrels. Evaluate if the horse seamlessly shifts center of gravity for the counter-turn.
+- Rider Ballast & Anchor Horn Mechanics: Evaluate how the rider uses the saddle horn as a dynamic anchor against centrifugal force, keeping her seat deep and weight centered over the spine.
+- Unlocking the Frame for Exit: Pinpoint the frame the rider releases her deep seat, stands over the stirrups, and pushes her hands to the ears, unlocking the horse's spine for explosive stride extension.
+"""
 
 @app.route('/webhook', methods=['POST'])
-def receive_run():
-    try:
-        data = request.json or {}
-        print("\n🤠 [NEW RUN LOG RECEIVED!]")
-        print(f"Data: {data}\n")
+def handle_run_submission():
+    payload = request.json or {}
 
-        # Extract payload fields with default fallbacks
-        date_val     = data.get('date', '---')
-        horse_raw    = data.get('horse', 'UNKNOWN').strip()
-        winnings_val = data.get('winnings', '---')
-        place_val    = data.get('place', '---')
-        time_val     = data.get('time', '---')
-        
-        # Translate N/A round to clean dashes
-        round_val    = data.get('round', '---')
-        if round_val in ['N/A', '', None]:
-            round_val = '---'
+    # Extracting inputs from Zapier payload matching your JSON keys
+    date = payload.get('date', 'N/A')
+    horse_name = payload.get('horse', 'Unknown Horse')
+    winnings = payload.get('winnings', 'N/A')
+    place = payload.get('place', 'N/A')
+    run_time = payload.get('time', 'N/A')
+    round_num = payload.get('round', 'N/A')
+    event_name = payload.get('event', 'N/A')
+    location = payload.get('location', 'N/A')
+    association = payload.get('association', 'N/A')
+    event_type = payload.get('type', 'N/A')
+    pen_setup = payload.get('pen', 'N/A')
+    run_notes = payload.get('notes', '')
+    video_url = payload.get('video_url', '')
 
-        event_val    = data.get('event', '---')
-        location_val = data.get('location', '---')
-        assoc_val    = data.get('association', '---')
-        type_val     = data.get('type', '---')
-        pen_val      = data.get('pen', '---')
-        notes_val    = data.get('notes', '---')
-        
-        # Async placeholders for video & doc analysis
-        analysis_val = data.get('analysis', '')
-        video_val    = data.get('video', '')
+    run_context = f"""
+    --- LIVE RUN DATA ---
+    Date: {date}
+    Horse Name: {horse_name}
+    Clocked Time: {run_time}
+    Placing/Division: {place}
+    Winnings: {winnings}
+    Event/Location: {event_name} ({location})
+    Association/Type: {association} - {event_type}
+    Round: {round_num} | Pen Setup: {pen_setup}
+    Rider Notes: {run_notes}
+    """
 
-        # Connect Services
-        sheet_client = get_sheet_client()
-        drive_service = get_drive_service()
-        spreadsheet = sheet_client.open(SPREADSHEET_NAME)
+    full_prompt = f"{RUNMETRICS_PROMPT}\n\n{run_context}"
 
-        # 1. LOG TO MASTER RUN LOG
-        master_sheet = spreadsheet.worksheet("MASTER RUN LOG")
-        master_row = [
-            date_val, horse_raw, winnings_val, place_val, time_val,
-            round_val, event_val, location_val, assoc_val, type_val,
-            pen_val, notes_val, analysis_val, video_val
-        ]
-        master_sheet.append_row(master_row)
-        print("✅ Logged successfully to MASTER RUN LOG!")
+    video_file_obj = None
 
-        # 2. LOG TO INDIVIDUAL HORSE TAB (UPPERCASE MATCH)
-        horse_tab_name = horse_raw.upper()
-        existing_sheets = [ws.title.upper() for ws in spreadsheet.worksheets()]
+    if video_url and video_url.startswith("http"):
+        try:
+            local_filename = "/tmp/run_video.mp4"
+            r = requests.get(video_url, stream=True)
+            with open(local_filename, 'wb') as f:
+                for chunk in r.iter_content(chunk_size=8192):
+                    f.write(chunk)
+            
+            video_file_obj = genai.upload_file(path=local_filename)
+            
+            while video_file_obj.state.name == "PROCESSING":
+                time.sleep(3)
+                video_file_obj = genai.get_file(video_file_obj.name)
+        except Exception as e:
+            print(f"Video upload handling note: {e}")
 
-        if horse_tab_name not in existing_sheets:
-            print(f"✨ Tab '{horse_tab_name}' not found. Auto-duplicating _TEMPLATE...")
-            template_sheet = spreadsheet.worksheet("_TEMPLATE")
-            new_sheet = template_sheet.duplicate(new_sheet_name=horse_tab_name)
-        else:
-            matching_title = next(ws.title for ws in spreadsheet.worksheets() if ws.title.upper() == horse_tab_name)
-            new_sheet = spreadsheet.worksheet(matching_title)
+    model = genai.GenerativeModel('gemini-1.5-pro')
+    
+    if video_file_obj and video_file_obj.state.name == "ACTIVE":
+        response = model.generate_content([full_prompt, video_file_obj])
+    else:
+        response = model.generate_content(full_prompt)
 
-        # Ensure Drive Folder Exists (NO SHEET = NO FOLDER)
-        horse_folder_id = get_or_create_horse_folder(horse_tab_name, drive_service)
+    ai_analysis = response.text
 
-        horse_row = [
-            date_val, winnings_val, place_val, time_val,
-            round_val, event_val, location_val, assoc_val, type_val,
-            pen_val, notes_val, analysis_val, video_val
-        ]
-        new_sheet.append_row(horse_row)
-        print(f"✅ Logged successfully to horse tab: {horse_tab_name}!")
-
-        return jsonify({
-            "status": "success",
-            "message": f"Run logged to MASTER and {horse_tab_name} tab! Drive Folder ID: {horse_folder_id}"
-        }), 200
-
-    except Exception as e:
-        print(f"❌ ERROR: {str(e)}")
-        return jsonify({"status": "error", "message": str(e)}), 500
+    return jsonify({
+        "status": "success",
+        "horse": horse_name,
+        "analysis": ai_analysis
+    }), 200
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000)
