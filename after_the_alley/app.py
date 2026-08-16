@@ -6,7 +6,7 @@ import google.generativeai as genai
 
 app = Flask(__name__)
 
-# Configure Gemini with API Key saved in Render Environment Variables
+# Fallback check ensures it binds whether named GEMINI_API_KEY or GOOGLE_API_KEY in Render
 api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 genai.configure(api_key=api_key)
 
@@ -70,7 +70,6 @@ RUNMETRICS_PROMPT = """
 def handle_run_submission():
     payload = request.json or {}
 
-    # Extracting inputs from Zapier payload matching your JSON keys
     date = payload.get('date', 'N/A')
     horse_name = payload.get('horse', 'Unknown Horse')
     winnings = payload.get('winnings', 'N/A')
@@ -118,8 +117,8 @@ def handle_run_submission():
         except Exception as e:
             print(f"Video upload handling note: {e}")
 
-    # Correct model selection and proper indentation
-    model = genai.GenerativeModel('gemini-2.0-flash')
+    # Set explicitly to Gemini 3.6 Flash
+    model = genai.GenerativeModel('gemini-3.6-flash')
 
     if video_file_obj and video_file_obj.state.name == "ACTIVE":
         response = model.generate_content([full_prompt, video_file_obj])
